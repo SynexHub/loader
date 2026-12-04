@@ -1,1 +1,1522 @@
+local repo = "https://raw.githubusercontent.com/deividcomsono/Obsidian/main/"
+local Library = loadstring(game:HttpGet(repo .. "Library.lua"))()
+local ThemeManager = loadstring(game:HttpGet(repo .. "addons/ThemeManager.lua"))()
+local SaveManager = loadstring(game:HttpGet(repo .. "addons/SaveManager.lua"))()
 
+local Options = Library.Options
+local Toggles = Library.Toggles
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local Lighting = game:GetService("Lighting")
+local TeleportService = game:GetService("TeleportService")
+local HttpService = game:GetService("HttpService")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local LocalPlayer = Players.LocalPlayer
+local unpackFn = table.unpack or unpack
+
+local Net = ReplicatedStorage:WaitForChild("packages"):WaitForChild("Net")
+local CastRemote = Net:WaitForChild("RF/FishingRod/Cast")
+local ReelFinishEvent = Net:WaitForChild("RE/Reel/Finish")
+
+local TemplateSafezone = ReplicatedStorage
+	:WaitForChild("resources")
+	:WaitForChild("replicated")
+	:WaitForChild("fishing")
+	:WaitForChild("shakeui")
+	:WaitForChild("safezone")
+
+local REEL_CONFIG = {
+	WhiteBarName = "playerbar",
+	FishBarName = "fish",
+	ErrorMargin = 8,
+	VelocityGain = 0.045,
+	PulseDuration = 0.02,
+	PulseInterval = 0.09,
+	AutoSellInterval = 15,
+	FloorVerticalSpeed = 18,
+	AnchorMaxDrift = 12,
+	InstantReelDelay = 2.3,
+	SmartFarmInstantReelDelay = 2.3,
+	MaxWaterDistance = 12,
+	PostCatchCooldown = 1.15,
+	StuckRodTimeout = 25,
+}
+
+local FISHING_ZONES_ORDERED = {
+	{ Name = "Abyssal Zenith", CFrame = CFrame.lookAt(Vector3.new(-13500, -11047, 135), Vector3.new(-13500, -11052, 165)) },
+	{ Name = "Ancient Archives", CFrame = CFrame.lookAt(Vector3.new(-3155, -747, 2240), Vector3.new(-3155, -752, 2270)) },
+	{ Name = "Ancient Isle", CFrame = CFrame.lookAt(Vector3.new(5825, 136, 415), Vector3.new(5855, 132, 415)) },
+	{ Name = "Atlantis", CFrame = CFrame.lookAt(Vector3.new(-4265, -600, 1805), Vector3.new(-4265, -605, 1835)) },
+	{ Name = "Calm Zone", CFrame = CFrame.lookAt(Vector3.new(-4427, -11182, 3815), Vector3.new(-4427, -11187, 3845)) },
+	{ Name = "Challenger's Deep", CFrame = CFrame.lookAt(Vector3.new(-11020, -11047, 1525), Vector3.new(-11020, -11052, 1555)) },
+	{ Name = "Crimson Cavern", CFrame = CFrame.lookAt(Vector3.new(-1035, -337, -4120), Vector3.new(-1035, -342, -4090)) },
+	{ Name = "Desolate Deep", CFrame = CFrame.lookAt(Vector3.new(-980, -242, -2700), Vector3.new(-980, -247, -2670)) },
+	{ Name = "Forsaken Shores", CFrame = CFrame.lookAt(Vector3.new(-2495, 134, 1555), Vector3.new(-2525, 130, 1555)) },
+	{ Name = "Grand Reef", CFrame = CFrame.lookAt(Vector3.new(-3570, 149, 520), Vector3.new(-3570, 145, 550)) },
+	{ Name = "Keepers Altar", CFrame = CFrame.lookAt(Vector3.new(1300, -802, -290), Vector3.new(1330, -807, -290)) },
+	{ Name = "Mariana's Veil", CFrame = CFrame.lookAt(Vector3.new(-9320, -11047, 495), Vector3.new(-9320, -11052, 525)) },
+	{ Name = "Moosewood", CFrame = CFrame.lookAt(Vector3.new(380, 134, 250), Vector3.new(380, 130, 280)) },
+	{ Name = "Mushgrove Swamp", CFrame = CFrame.lookAt(Vector3.new(2500, 131, -720), Vector3.new(2530, 127, -720)) },
+	{ Name = "Northern Expedition", CFrame = CFrame.lookAt(Vector3.new(-1700, 195, 3850), Vector3.new(-1700, 191, 3880)) },
+	{ Name = "Ocean (Open Sea)", CFrame = CFrame.lookAt(Vector3.new(0, 128, 0), Vector3.new(30, 124, 0)) },
+	{ Name = "Roslit Bay", CFrame = CFrame.lookAt(Vector3.new(-1475, 134, 725), Vector3.new(-1475, 130, 755)) },
+	{ Name = "Roslit Volcano", CFrame = CFrame.lookAt(Vector3.new(-1925, 215, 290), Vector3.new(-1955, 211, 290)) },
+	{ Name = "Scylla's Domain", CFrame = CFrame.lookAt(Vector3.new(-12150, -11047, 910), Vector3.new(-12150, -11052, 940)) },
+	{ Name = "Snowcap Island", CFrame = CFrame.lookAt(Vector3.new(2625, 142, 2420), Vector3.new(2655, 138, 2420)) },
+	{ Name = "Statue of Sovereignty", CFrame = CFrame.lookAt(Vector3.new(20, 160, -1025), Vector3.new(20, 156, -995)) },
+	{ Name = "Sunstone Island", CFrame = CFrame.lookAt(Vector3.new(-935, 131, -1120), Vector3.new(-935, 127, -1090)) },
+	{ Name = "Terrapin Island", CFrame = CFrame.lookAt(Vector3.new(-145, 145, 1920), Vector3.new(-145, 141, 1950)) },
+	{ Name = "The Depths", CFrame = CFrame.lookAt(Vector3.new(950, -702, 1250), Vector3.new(980, -707, 1250)) },
+	{ Name = "Vertigo", CFrame = CFrame.lookAt(Vector3.new(-110, -512, 1040), Vector3.new(-110, -517, 1070)) },
+	{ Name = "Volcanic Vents", CFrame = CFrame.lookAt(Vector3.new(-3415, -2247, 3820), Vector3.new(-3415, -2252, 3850)) },
+	{ Name = "Zeus's Trial / Poseidon Temple", CFrame = CFrame.lookAt(Vector3.new(-4050, -592, 1450), Vector3.new(-4050, -597, 1480)) },
+}
+
+table.sort(FISHING_ZONES_ORDERED, function(a, b)
+	return tostring(a.Name):lower() < tostring(b.Name):lower()
+end)
+
+local FISHING_ZONE_NAMES = {}
+local FISHING_ZONE_MAP = {}
+for _, zone in ipairs(FISHING_ZONES_ORDERED) do
+	table.insert(FISHING_ZONE_NAMES, zone.Name)
+	FISHING_ZONE_MAP[zone.Name] = zone.CFrame
+end
+
+local CustomZoneSpots = {}
+
+local Window = Library:CreateWindow({
+	Title = "Synex Hub",
+	Footer = "Fishing + Instant Reel + Smart Farm",
+	NotifySide = "Right",
+	ShowCustomCursor = false,
+})
+
+local Tabs = {
+	Main = Window:AddTab("Main", "fish"),
+	Movement = Window:AddTab("Movement", "footprints"),
+	Misc = Window:AddTab("Misc", "sliders"),
+	Settings = Window:AddTab("Settings", "settings"),
+}
+
+local MainLeft = Tabs.Main:AddLeftGroupbox("")
+local MainRight = Tabs.Main:AddRightGroupbox("")
+
+local function MakeFramelessUI()
+	task.defer(function()
+		local pg = LocalPlayer:FindFirstChild("PlayerGui")
+		local obs = pg and pg:FindFirstChild("Obsidian")
+		if not obs then return end
+		for _, obj in ipairs(obs:GetDescendants()) do
+			if obj:IsA("UIStroke") then
+				obj.Transparency = 0.88
+			end
+		end
+	end)
+end
+
+-- ==========================================
+-- MAIN TAB
+-- ==========================================
+MainLeft:AddToggle("AutoCast", {
+	Text = "Auto Cast",
+	Default = false,
+	Tooltip = "Casts rod automatically when near water with a rod equipped"
+})
+
+MainLeft:AddToggle("AutoShake", {
+	Text = "Auto Shake",
+	Default = false,
+	Tooltip = "Clicks circular buttons inside safezone while yielding to your UI interactions"
+})
+
+MainLeft:AddToggle("InstantReel", {
+	Text = "Instant Reel",
+	Default = false,
+	Tooltip = "Waits configured delay after reel UI opens and fires RE/Reel/Finish cleanly"
+})
+
+MainLeft:AddSlider("InstantReelDelaySlider", {
+	Text = "Instant Reel Delay (s)",
+	Default = 2.3,
+	Min = 2.3,
+	Max = 4.0,
+	Rounding = 1,
+	Tooltip = "Delay in seconds (2.3 to 4.0) before Instant Reel fires"
+})
+
+MainLeft:AddToggle("AutoFollowBar", {
+	Text = "Auto Follow Bar",
+	Default = false,
+	Tooltip = "Follows the fish bar cleanly without freezing or breaking the reel state"
+})
+
+MainLeft:AddToggle("AutoEquipRod", {
+	Text = "Auto Equip Rod",
+	Default = false,
+	Tooltip = "Equips your fishing rod automatically when not fishing"
+})
+
+MainLeft:AddToggle("WalkOnWater", {
+	Text = "Walk On Water",
+	Default = false,
+	Tooltip = "Creates a solid platform on the water surface below you"
+})
+
+MainLeft:AddToggle("AutoSell", {
+	Text = "Auto Sell",
+	Default = false,
+	Tooltip = "Automatically fires SellAll every 15s when idle between catches"
+})
+
+MainLeft:AddButton({
+	Text = "Sell All",
+	Func = function()
+		local npcsFolder = workspace:FindFirstChild("world")
+			and workspace.world:FindFirstChild("npcs")
+			and workspace.world.npcs:FindFirstChild("Merchants")
+		local marc = npcsFolder and npcsFolder:FindFirstChild("Marc Merchant") or nil
+		local sellEvent = ReplicatedStorage:FindFirstChild("events")
+			and ReplicatedStorage.events:FindFirstChild("SellAll")
+
+		if sellEvent then
+			local idleAnim = marc and marc:FindFirstChild("description") and marc.description:FindFirstChild("idle")
+			local ok, res = pcall(function()
+				return sellEvent:InvokeServer({
+					attr = {
+						NpcType = "Merchant",
+						UID = "merchant_moosewood"
+					},
+					uid = "merchant_moosewood",
+					idle = idleAnim,
+					tags = { "NewNpc" },
+					voice = 12,
+					npc = marc
+				})
+			end)
+			if ok and res ~= false then
+				Library:Notify("Inventory sold!", 2)
+				return
+			end
+		end
+		Library:Notify("Unable to sell right now.", 2)
+	end
+})
+
+local CastInProgress = false
+local MouseHeld = false
+local LastUserUIActivity = 0
+local LastCatchTime = 0
+local LastCastSuccessTime = 0
+local FishingSince = 0
+local ActiveReelScheduled = false
+local ReelCycleId = 0
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		if gameProcessed then
+			LastUserUIActivity = os.clock()
+		end
+	end
+end)
+
+LocalPlayer.CharacterAdded:Connect(function()
+	CastInProgress = false
+	MouseHeld = false
+	LastCatchTime = 0
+	LastCastSuccessTime = 0
+	FishingSince = 0
+	ActiveReelScheduled = false
+	ReelCycleId += 1
+end)
+
+local function GetZoneCFrame(zoneName)
+	if not zoneName then return nil end
+	return CustomZoneSpots[zoneName] or FISHING_ZONE_MAP[zoneName]
+end
+
+local function IsRodTool(tool)
+	if not (tool and tool:IsA("Tool")) then
+		return false
+	end
+	local lower = tool.Name:lower()
+	return lower:find("rod") ~= nil or lower:find("vara") ~= nil or tool:FindFirstChild("values") ~= nil
+end
+
+local function EquipFishingRodIfNeeded()
+	local char = LocalPlayer.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not (char and hum) then
+		return nil
+	end
+
+	local equipped = char:FindFirstChildOfClass("Tool")
+	if IsRodTool(equipped) then
+		return equipped
+	end
+
+	local backpack = LocalPlayer:FindFirstChild("Backpack")
+	if backpack then
+		for _, item in ipairs(backpack:GetChildren()) do
+			if IsRodTool(item) then
+				pcall(function()
+					hum:EquipTool(item)
+				end)
+				break
+			end
+		end
+	end
+
+	local elapsed = 0
+	while elapsed < 0.5 do
+		equipped = char:FindFirstChildOfClass("Tool")
+		if IsRodTool(equipped) then
+			return equipped
+		end
+		elapsed += task.wait(0.05)
+	end
+
+	return char:FindFirstChildOfClass("Tool")
+end
+
+local function ResetRodState()
+	local char = LocalPlayer.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not (char and hum) then
+		return
+	end
+	pcall(function()
+		hum:UnequipTools()
+	end)
+	CastInProgress = false
+	ActiveReelScheduled = false
+	ReelCycleId += 1
+	FishingSince = 0
+	LastCatchTime = os.clock()
+	task.wait(0.35)
+	EquipFishingRodIfNeeded()
+end
+
+local function HasWaterNearby(maxDist)
+	local char = LocalPlayer.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return false
+	end
+
+	local terrain = workspace:FindFirstChildOfClass("Terrain")
+	if not terrain then
+		return true
+	end
+
+	local limit = math.max(6, maxDist or REEL_CONFIG.MaxWaterDistance)
+	local origin = root.Position
+	local lookDir = root.CFrame.LookVector
+	local rightDir = root.CFrame.RightVector
+
+	local checkOffsets = {
+		Vector3.new(0, -3, 0),
+		(lookDir * 4) + Vector3.new(0, -3, 0),
+		(lookDir * 8) + Vector3.new(0, -4, 0),
+		(lookDir * 11) + Vector3.new(0, -5, 0),
+		(rightDir * 5) + Vector3.new(0, -3, 0),
+		(-rightDir * 5) + Vector3.new(0, -3, 0),
+	}
+
+	for _, offset in ipairs(checkOffsets) do
+		if offset.Magnitude <= (limit + 4) then
+			local pt = origin + offset
+			local ok, foundWater = pcall(function()
+				local minPt = pt - Vector3.new(4, 4, 4)
+				local maxPt = pt + Vector3.new(4, 4, 4)
+				local region = Region3.new(minPt, maxPt):ExpandToGrid(4)
+				local mats = terrain:ReadVoxels(region, 4)
+				for ix = 1, #mats do
+					for iy = 1, #mats[ix] do
+						for iz = 1, #mats[ix][iy] do
+							if mats[ix][iy][iz] == Enum.Material.Water then
+								return true
+							end
+						end
+					end
+				end
+				return false
+			end)
+			if ok and foundWater then
+				return true
+			end
+		end
+	end
+
+	return false
+end
+
+local function TeleportToCFrame(cf, keepExactOrientation)
+	local char = LocalPlayer.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if root and cf then
+		pcall(function()
+			root.Anchored = false
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+			if keepExactOrientation then
+				root.CFrame = cf
+			else
+				root.CFrame = cf + Vector3.new(0, 2, 0)
+			end
+		end)
+		return true
+	end
+	return false
+end
+
+local defaultZoneIndex = 1
+for i, name in ipairs(FISHING_ZONE_NAMES) do
+	if name == "Moosewood" then
+		defaultZoneIndex = i
+		break
+	end
+end
+
+MainRight:AddToggle("AutoFarmZoneAnchor", {
+	Text = "Auto Farm Zone (Anchor)",
+	Default = false,
+	Tooltip = "Teleports to zone, equips rod first, then runs Cast -> Shake -> Instant Reel (2.3s)"
+})
+
+MainRight:AddDropdown("SelectedFishingZone", {
+	Values = FISHING_ZONE_NAMES,
+	Default = defaultZoneIndex,
+	Multi = false,
+	Text = "Fishing Zone",
+	Tooltip = "Select the island/zone to farm"
+})
+
+MainRight:AddButton({
+	Text = "TP to Water Spot",
+	Func = function()
+		local zoneName = Options.SelectedFishingZone and Options.SelectedFishingZone.Value
+		local cf = GetZoneCFrame(zoneName)
+		if cf and TeleportToCFrame(cf, true) then
+			EquipFishingRodIfNeeded()
+			Library:Notify("Moved to " .. tostring(zoneName) .. "!", 2)
+		else
+			Library:Notify("Could not move to zone.", 3)
+		end
+	end
+})
+
+MainRight:AddButton({
+	Text = "Save Current Water Spot",
+	Func = function()
+		local zoneName = Options.SelectedFishingZone and Options.SelectedFishingZone.Value
+		local char = LocalPlayer.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if zoneName and root then
+			CustomZoneSpots[zoneName] = root.CFrame
+			Library:Notify("Saved spot for " .. tostring(zoneName) .. "!", 2)
+		else
+			Library:Notify("Character or zone not found.", 3)
+		end
+	end
+})
+
+MainRight:AddButton({
+	Text = "Reset Zone Spot",
+	Func = function()
+		local zoneName = Options.SelectedFishingZone and Options.SelectedFishingZone.Value
+		if zoneName and CustomZoneSpots[zoneName] then
+			CustomZoneSpots[zoneName] = nil
+			Library:Notify("Reset spot for " .. tostring(zoneName) .. "!", 2)
+		else
+			Library:Notify("Already using default spot.", 2)
+		end
+	end
+})
+
+if Toggles.AutoFarmZoneAnchor and Toggles.AutoFarmZoneAnchor.OnChanged then
+	Toggles.AutoFarmZoneAnchor:OnChanged(function(val)
+		if val then
+			local zoneName = Options.SelectedFishingZone and Options.SelectedFishingZone.Value
+			local cf = GetZoneCFrame(zoneName)
+			if cf then
+				TeleportToCFrame(cf, true)
+			end
+			EquipFishingRodIfNeeded()
+			Library:Notify("Smart Farm active: " .. tostring(zoneName or "Zone"), 2)
+		else
+			local char = LocalPlayer.Character
+			local root = char and char:FindFirstChild("HumanoidRootPart")
+			if root and root.Anchored then
+				pcall(function() root.Anchored = false end)
+			end
+		end
+	end)
+end
+
+if Options.SelectedFishingZone and Options.SelectedFishingZone.OnChanged then
+	Options.SelectedFishingZone:OnChanged(function(val)
+		if Toggles.AutoFarmZoneAnchor and Toggles.AutoFarmZoneAnchor.Value and val then
+			local cf = GetZoneCFrame(val)
+			if cf then
+				TeleportToCFrame(cf, true)
+			end
+			EquipFishingRodIfNeeded()
+		end
+	end)
+end
+
+local function GetActiveReel()
+	local pg = LocalPlayer:FindFirstChild("PlayerGui")
+	if not pg then return nil end
+
+	for _, gui in ipairs(pg:GetChildren()) do
+		if gui:IsA("ScreenGui") and gui.Enabled and gui.Name:lower():find("reel") then
+			return gui
+		end
+	end
+	return nil
+end
+
+local function GetActiveSafezone()
+	local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
+	if not playerGui then return nil end
+
+	for _, gui in ipairs(playerGui:GetChildren()) do
+		if gui:IsA("ScreenGui") and gui.Enabled then
+			if gui.Name:lower():find("shake") then
+				local found = gui:FindFirstChild(TemplateSafezone.Name, true)
+				if found then
+					return found
+				end
+				return gui
+			end
+		end
+	end
+	return nil
+end
+
+local function IsFishing()
+	if GetActiveSafezone() ~= nil or GetActiveReel() ~= nil then
+		return true
+	end
+
+	local char = LocalPlayer.Character
+	local tool = char and char:FindFirstChildOfClass("Tool")
+	if tool then
+		local values = tool:FindFirstChild("values")
+		local casted = values and values:FindFirstChild("casted")
+		if casted and casted:IsA("BoolValue") and casted.Value then
+			return true
+		end
+		if tool:FindFirstChild("bobber") then
+			return true
+		end
+	end
+
+	return false
+end
+
+local function IsPointOverObsidian(x, y)
+	local pg = LocalPlayer:FindFirstChild("PlayerGui")
+	if not pg then return false end
+
+	for _, gui in ipairs(pg:GetChildren()) do
+		if gui:IsA("ScreenGui") and gui.Enabled and gui.Name == "Obsidian" then
+			for _, obj in ipairs(gui:GetDescendants()) do
+				if obj:IsA("GuiObject") and obj.Visible and obj.AbsoluteSize.X > 24 and obj.AbsoluteSize.Y > 16 then
+					local pos = obj.AbsolutePosition
+					local size = obj.AbsoluteSize
+					if x >= pos.X and x <= (pos.X + size.X) and y >= pos.Y and y <= (pos.Y + size.Y) then
+						return true
+					end
+				end
+			end
+		end
+	end
+	return false
+end
+
+local function IsCursorOverAnyHubUI()
+	local ok, mouseLoc = pcall(function()
+		return UserInputService:GetMouseLocation()
+	end)
+	if ok and mouseLoc and IsPointOverObsidian(mouseLoc.X, mouseLoc.Y) then
+		return true
+	end
+	if (os.clock() - LastUserUIActivity) < 0.35 then
+		return true
+	end
+	return false
+end
+
+local function IsUserHoldingMouse()
+	if MouseHeld then
+		return true
+	end
+	local ok, pressed = pcall(function()
+		return UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
+	end)
+	return ok and pressed
+end
+
+local function IsVisibleCircle(obj)
+	if not (obj:IsA("GuiButton") or obj:IsA("ImageLabel")) then
+		return false
+	end
+	if not obj.Visible or obj.AbsoluteSize.X <= 4 or obj.AbsoluteSize.Y <= 4 then
+		return false
+	end
+
+	local parent = obj.Parent
+	while parent and parent ~= LocalPlayer:FindFirstChild("PlayerGui") do
+		if parent:IsA("GuiObject") and not parent.Visible then
+			return false
+		end
+		parent = parent.Parent
+	end
+
+	local ratio = obj.AbsoluteSize.X / obj.AbsoluteSize.Y
+	local circularRatio = (ratio >= 0.75 and ratio <= 1.35)
+
+	local corner = obj:FindFirstChildOfClass("UICorner")
+	local hasCircularCorner = false
+	if corner then
+		local minSide = math.min(obj.AbsoluteSize.X, obj.AbsoluteSize.Y)
+		local offsetRadius = corner.CornerRadius.Offset
+		local scaleRadius = corner.CornerRadius.Scale * minSide
+		if math.max(offsetRadius, scaleRadius) >= (minSide * 0.35) then
+			hasCircularCorner = true
+		end
+	end
+
+	local isCircularImage = (obj:IsA("ImageButton") or obj:IsA("ImageLabel")) and circularRatio
+
+	return circularRatio and (hasCircularCorner or isCircularImage)
+end
+
+local function ClickCenterSafely(obj)
+	if IsUserHoldingMouse() or IsCursorOverAnyHubUI() then
+		return false
+	end
+
+	local centerX = obj.AbsolutePosition.X + (obj.AbsoluteSize.X * 0.5)
+	local centerY = obj.AbsolutePosition.Y + (obj.AbsoluteSize.Y * 0.5)
+
+	if IsPointOverObsidian(centerX, centerY) then
+		return false
+	end
+
+	if type(getconnections) == "function" then
+		pcall(function()
+			if obj:IsA("GuiButton") then
+				for _, conn in ipairs(getconnections(obj.MouseButton1Click)) do
+					conn:Fire()
+				end
+				for _, conn in ipairs(getconnections(obj.Activated)) do
+					conn:Fire()
+				end
+				for _, conn in ipairs(getconnections(obj.MouseButton1Down)) do
+					conn:Fire()
+				end
+			end
+		end)
+	end
+
+	VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, true, game, 1)
+	task.wait(0.02)
+	if IsCursorOverAnyHubUI() then
+		VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, false, game, 1)
+		return false
+	end
+	VirtualInputManager:SendMouseButtonEvent(centerX, centerY, 0, false, game, 1)
+
+	return true
+end
+
+local function SetLeftMouse(hold, x, y)
+	if hold and (IsPointOverObsidian(x, y) or IsCursorOverAnyHubUI()) then
+		hold = false
+	end
+	if hold ~= MouseHeld then
+		MouseHeld = hold
+		pcall(function()
+			VirtualInputManager:SendMouseButtonEvent(x, y, 0, hold, game, 1)
+		end)
+	end
+end
+
+local function FireReelFinishOnce(reelGui)
+	LastCatchTime = os.clock()
+	pcall(function()
+		ReelFinishEvent:FireServer({
+			e = 100.23564590141177,
+			p = false,
+			l = {},
+			d = {
+				SlashCount = 0
+			}
+		})
+	end)
+	if MouseHeld then
+		SetLeftMouse(false, 0, 0)
+	end
+	-- Aguarda brevemente o servidor fechar a UI; só esconde se ela realmente ficar presa
+	task.delay(0.45, function()
+		pcall(function()
+			if reelGui and reelGui.Parent and reelGui:IsA("ScreenGui") and reelGui.Enabled then
+				reelGui.Enabled = false
+			end
+		end)
+		CastInProgress = false
+	end)
+end
+
+local function IsSmartFarmActive()
+	return Toggles.AutoFarmZoneAnchor and Toggles.AutoFarmZoneAnchor.Value
+end
+
+local function TryCastRodOnce()
+	local now = os.clock()
+	if CastInProgress or IsFishing() then
+		return false
+	end
+	if (now - LastCatchTime) < REEL_CONFIG.PostCatchCooldown then
+		return false
+	end
+	if (now - LastCastSuccessTime) < 1.2 then
+		return false
+	end
+
+	local char = LocalPlayer.Character
+	local tool = char and char:FindFirstChildOfClass("Tool")
+	if not IsRodTool(tool) then
+		return false
+	end
+	if not HasWaterNearby(REEL_CONFIG.MaxWaterDistance) then
+		return false
+	end
+
+	CastInProgress = true
+	task.spawn(function()
+		local ok = pcall(function()
+			CastRemote:InvokeServer(unpackFn({ 100, true }))
+		end)
+		if not ok then
+			pcall(function()
+				CastRemote:InvokeServer(100, true)
+			end)
+		end
+		LastCastSuccessTime = os.clock()
+		FishingSince = os.clock()
+		task.wait(0.65)
+		CastInProgress = false
+	end)
+	return true
+end
+
+local function TryShakeOnce()
+	if IsUserHoldingMouse() or IsCursorOverAnyHubUI() then
+		return false
+	end
+	local safezone = GetActiveSafezone()
+	if not safezone then
+		return false
+	end
+	for _, desc in ipairs(safezone:GetDescendants()) do
+		if IsVisibleCircle(desc) then
+			if ClickCenterSafely(desc) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function FindByPartialName(root, namePart)
+	local target = namePart:lower()
+	for _, desc in ipairs(root:GetDescendants()) do
+		if desc:IsA("GuiObject") and desc.Visible and desc.Name:lower():find(target) then
+			return desc
+		end
+	end
+	return nil
+end
+
+local function GetMarcMerchant()
+	local npcsFolder = workspace:FindFirstChild("world")
+		and workspace.world:FindFirstChild("npcs")
+		and workspace.world.npcs:FindFirstChild("Merchants")
+	return npcsFolder and npcsFolder:FindFirstChild("Marc Merchant") or nil
+end
+
+local function SellAllItems()
+	local marc = GetMarcMerchant()
+	local sellEvent = ReplicatedStorage:FindFirstChild("events")
+		and ReplicatedStorage.events:FindFirstChild("SellAll")
+
+	if not sellEvent then
+		return false
+	end
+
+	local idleAnim = marc and marc:FindFirstChild("description") and marc.description:FindFirstChild("idle")
+
+	local ok, res = pcall(function()
+		return sellEvent:InvokeServer({
+			attr = {
+				NpcType = "Merchant",
+				UID = "merchant_moosewood"
+			},
+			uid = "merchant_moosewood",
+			idle = idleAnim,
+			tags = { "NewNpc" },
+			voice = 12,
+			npc = marc
+		})
+	end)
+
+	return ok and res ~= false
+end
+
+-- ==========================================
+-- MOVEMENT TAB
+-- ==========================================
+local MoveLeft = Tabs.Movement:AddLeftGroupbox("")
+local MoveRight = Tabs.Movement:AddRightGroupbox("")
+
+MoveLeft:AddToggle("CFlyToggle", {
+	Text = "CFly",
+	Default = false,
+	Tooltip = "Camera-based CFrame flight"
+})
+
+MoveLeft:AddSlider("CFlySpeed", {
+	Text = "CFly Speed",
+	Default = 50,
+	Min = 10,
+	Max = 180,
+	Rounding = 0,
+	Tooltip = "Flight speed for CFly"
+})
+
+MoveLeft:AddToggle("TPWalkToggle", {
+	Text = "TPWalk",
+	Default = false,
+	Tooltip = "Moves in short CFrame steps along your movement direction"
+})
+
+MoveLeft:AddSlider("TPWalkSpeed", {
+	Text = "TPWalk Speed",
+	Default = 35,
+	Min = 5,
+	Max = 120,
+	Rounding = 0,
+	Tooltip = "TPWalk step intensity"
+})
+
+MoveRight:AddToggle("InfJump", {
+	Text = "Inf Jump",
+	Default = false,
+	Tooltip = "Allows jumping infinitely in mid-air"
+})
+
+MoveRight:AddToggle("JumpPowerToggle", {
+	Text = "Jump Power",
+	Default = false,
+	Tooltip = "Applies custom jump power to your character"
+})
+
+MoveRight:AddSlider("JumpPowerValue", {
+	Text = "Jump Power Value",
+	Default = 65,
+	Min = 25,
+	Max = 200,
+	Rounding = 0,
+	Tooltip = "Custom JumpPower value"
+})
+
+local FloorPart = nil
+local FloorOffsetY = -3.5
+
+local function RemoveFloor()
+	if FloorPart and FloorPart.Parent then
+		pcall(function()
+			FloorPart:Destroy()
+		end)
+	end
+	FloorPart = nil
+	FloorOffsetY = -3.5
+end
+
+local function UpdateFloor(active, dt)
+	if not active then
+		RemoveFloor()
+		return
+	end
+	if not FloorPart or not FloorPart.Parent then
+		local part = Instance.new("Part")
+		part.Name = "SynexHubFloor"
+		part.Size = Vector3.new(12, 1, 12)
+		part.Anchored = true
+		part.CanCollide = true
+		part.Transparency = 0.65
+		part.Material = Enum.Material.SmoothPlastic
+		part.Parent = workspace
+		FloorPart = part
+		FloorOffsetY = -3.5
+	end
+
+	local stepDelta = REEL_CONFIG.FloorVerticalSpeed * (dt or 0.016)
+	local goUp = UserInputService:IsKeyDown(Enum.KeyCode.Space)
+	local goDown = UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.RightControl)
+
+	if goUp and not goDown then
+		FloorOffsetY += stepDelta
+	elseif goDown and not goUp then
+		FloorOffsetY -= stepDelta
+	end
+
+	local char = LocalPlayer.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if root and FloorPart then
+		if goUp then
+			pcall(function()
+				root.CFrame = root.CFrame + Vector3.new(0, stepDelta * 0.85, 0)
+			end)
+		elseif goDown then
+			pcall(function()
+				root.CFrame = root.CFrame - Vector3.new(0, stepDelta * 0.85, 0)
+			end)
+		end
+		FloorPart.CFrame = CFrame.new(root.Position.X, root.Position.Y + FloorOffsetY, root.Position.Z)
+	end
+end
+
+local WaterPart = nil
+local function UpdateWalkOnWater(active)
+	if not active then
+		if WaterPart and WaterPart.Parent then
+			pcall(function() WaterPart:Destroy() end)
+		end
+		WaterPart = nil
+		return
+	end
+
+	local char = LocalPlayer.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+
+	if not WaterPart or not WaterPart.Parent then
+		local part = Instance.new("Part")
+		part.Name = "SynexHubWaterWalk"
+		part.Size = Vector3.new(18, 1, 18)
+		part.Anchored = true
+		part.CanCollide = true
+		part.Transparency = 1
+		part.Parent = workspace
+		WaterPart = part
+	end
+
+	WaterPart.CFrame = CFrame.new(root.Position.X, 126.5, root.Position.Z)
+end
+
+MoveRight:AddToggle("FloorUnderFeet", {
+	Text = "Floor Under Feet",
+	Default = false,
+	Tooltip = "Keeps a platform under your feet (Space = Up, Ctrl = Down)",
+	Callback = function(Value)
+		UpdateFloor(Value, 0.016)
+	end
+})
+
+MoveRight:AddToggle("NoClipToggle", {
+	Text = "NoClip",
+	Default = false,
+	Tooltip = "Disables character part collisions to walk through walls"
+})
+
+-- ==========================================
+-- UI TOGGLE SAVE / LOAD SYSTEM
+-- ==========================================
+local CONFIG_FILE = "SynexHub/ui_toggles.json"
+
+local function SaveUIToggles()
+	if type(writefile) ~= "function" then
+		return false
+	end
+	local data = {}
+	for name, toggle in pairs(Toggles) do
+		if toggle and type(toggle.Value) == "boolean" then
+			data[name] = toggle.Value
+		end
+	end
+	local ok = pcall(function()
+		if type(isfolder) == "function" and type(makefolder) == "function" then
+			if not isfolder("SynexHub") then
+				makefolder("SynexHub")
+			end
+		end
+		writefile(CONFIG_FILE, HttpService:JSONEncode(data))
+	end)
+	return ok
+end
+
+-- ==========================================
+-- MISC TAB
+-- ==========================================
+local SavedSpot = nil
+
+local MiscLeft = Tabs.Misc:AddLeftGroupbox("")
+local MiscRight = Tabs.Misc:AddRightGroupbox("")
+
+MiscLeft:AddToggle("SaveConfigToggle", {
+	Text = "Save Config",
+	Default = true,
+	Tooltip = "Automatically saves UI toggle states so they restore next time"
+})
+
+MiscLeft:AddButton({
+	Text = "Save Config Now",
+	Func = function()
+		if SaveUIToggles() then
+			Library:Notify("UI config saved!", 2)
+		else
+			Library:Notify("Executor does not support file writing.", 2)
+		end
+	end
+})
+
+MiscLeft:AddToggle("AutoExecuteSynex", {
+	Text = "Auto Execute",
+	Default = false,
+	Tooltip = "Saves Synex Hub loader to executor autoexec when enabled"
+})
+
+MiscLeft:AddButton({
+	Text = "TP to Marc Merchant",
+	Func = function()
+		local marc = GetMarcMerchant()
+		local targetPart = marc and (marc:FindFirstChild("HumanoidRootPart") or marc:FindFirstChildWhichIsA("BasePart", true))
+		if targetPart and TeleportToCFrame(targetPart.CFrame, false) then
+			Library:Notify("Teleported to Marc Merchant!", 2)
+		else
+			Library:Notify("Marc Merchant not found nearby.", 3)
+		end
+	end
+})
+
+MiscLeft:AddButton({
+	Text = "Save Spot",
+	Func = function()
+		local char = LocalPlayer.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if root then
+			SavedSpot = root.CFrame
+			Library:Notify("Fishing spot saved!", 2)
+		else
+			Library:Notify("Character not found.", 2)
+		end
+	end
+})
+
+MiscLeft:AddButton({
+	Text = "TP to Saved Spot",
+	Func = function()
+		if SavedSpot and TeleportToCFrame(SavedSpot, true) then
+			Library:Notify("Teleported to saved spot!", 2)
+		else
+			Library:Notify("No spot saved yet.", 2)
+		end
+	end
+})
+
+MiscRight:AddToggle("MaxZoomToggle", {
+	Text = "Unlock Max Zoom",
+	Default = false,
+	Tooltip = "Increases maximum camera zoom distance to 500",
+	Callback = function(Value)
+		pcall(function()
+			if Value then
+				LocalPlayer.CameraMaxZoomDistance = 500
+			else
+				LocalPlayer.CameraMaxZoomDistance = 128
+			end
+		end)
+	end
+})
+
+MiscRight:AddButton({
+	Text = "Clear Temp Effects",
+	Func = function()
+		local disabledCount = 0
+		for _, obj in ipairs(workspace:GetDescendants()) do
+			if obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") then
+				pcall(function()
+					obj.Enabled = false
+					disabledCount += 1
+				end)
+			end
+		end
+		Library:Notify("Effects disabled: " .. tostring(disabledCount), 3)
+	end
+})
+
+local FogBackup = {
+	FogStart = Lighting.FogStart,
+	FogEnd = Lighting.FogEnd,
+	FogColor = Lighting.FogColor,
+	Atmospheres = {},
+}
+
+local function ApplyNoFog(active)
+	if active then
+		FogBackup.FogStart = Lighting.FogStart
+		FogBackup.FogEnd = Lighting.FogEnd
+		FogBackup.FogColor = Lighting.FogColor
+		Lighting.FogStart = 1e6
+		Lighting.FogEnd = 1e6
+
+		for _, child in ipairs(Lighting:GetChildren()) do
+			if child:IsA("Atmosphere") then
+				if FogBackup.Atmospheres[child] == nil then
+					FogBackup.Atmospheres[child] = child.Density
+				end
+				child.Density = 0
+			end
+		end
+	else
+		Lighting.FogStart = FogBackup.FogStart
+		Lighting.FogEnd = FogBackup.FogEnd
+		Lighting.FogColor = FogBackup.FogColor
+
+		for atm, density in pairs(FogBackup.Atmospheres) do
+			if atm and atm.Parent then
+				atm.Density = density
+			end
+		end
+		table.clear(FogBackup.Atmospheres)
+	end
+end
+
+MiscRight:AddToggle("NoFog", {
+	Text = "No Fog",
+	Default = false,
+	Tooltip = "Removes fog and atmosphere density",
+	Callback = function(Value)
+		ApplyNoFog(Value)
+	end
+})
+
+local LightBackup = {
+	Brightness = Lighting.Brightness,
+	GlobalShadows = Lighting.GlobalShadows,
+	Ambient = Lighting.Ambient,
+	OutdoorAmbient = Lighting.OutdoorAmbient,
+}
+
+MiscRight:AddToggle("Fullbright", {
+	Text = "Fullbright",
+	Default = false,
+	Tooltip = "Increases ambient lighting across the map",
+	Callback = function(Value)
+		if Value then
+			LightBackup.Brightness = Lighting.Brightness
+			LightBackup.GlobalShadows = Lighting.GlobalShadows
+			LightBackup.Ambient = Lighting.Ambient
+			LightBackup.OutdoorAmbient = Lighting.OutdoorAmbient
+
+			Lighting.Brightness = 2.5
+			Lighting.GlobalShadows = false
+			Lighting.Ambient = Color3.fromRGB(190, 190, 190)
+			Lighting.OutdoorAmbient = Color3.fromRGB(190, 190, 190)
+		else
+			Lighting.Brightness = LightBackup.Brightness
+			Lighting.GlobalShadows = LightBackup.GlobalShadows
+			Lighting.Ambient = LightBackup.Ambient
+			Lighting.OutdoorAmbient = LightBackup.OutdoorAmbient
+		end
+	end
+})
+
+local EffectsBackup = {}
+MiscRight:AddToggle("FPSBoost", {
+	Text = "FPS Boost",
+	Default = false,
+	Tooltip = "Disables heavy post-processing effects for higher FPS",
+	Callback = function(Value)
+		if Value then
+			Lighting.GlobalShadows = false
+			for _, obj in ipairs(Lighting:GetDescendants()) do
+				if obj:IsA("PostEffect") then
+					if EffectsBackup[obj] == nil then
+						EffectsBackup[obj] = obj.Enabled
+					end
+					obj.Enabled = false
+				end
+			end
+		else
+			for obj, enabled in pairs(EffectsBackup) do
+				if obj and obj.Parent then
+					obj.Enabled = enabled
+				end
+			end
+			table.clear(EffectsBackup)
+		end
+	end
+})
+
+MiscRight:AddToggle("AntiAFK", {
+	Text = "Anti AFK",
+	Default = true,
+	Tooltip = "Prevents idle disconnection from the server"
+})
+
+MiscRight:AddButton({
+	Text = "Rejoin Server",
+	Func = function()
+		Library:Notify("Rejoining server...", 2)
+		pcall(function()
+			TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer)
+		end)
+	end
+})
+
+-- ==========================================
+-- LOOPS & SYSTEMS
+-- ==========================================
+local lastNoClipSweep = 0
+
+RunService.Heartbeat:Connect(function(dt)
+	local char = LocalPlayer.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local cam = workspace.CurrentCamera
+
+	if root and root.Anchored and not (Toggles.FloorUnderFeet and Toggles.FloorUnderFeet.Value) then
+		pcall(function() root.Anchored = false end)
+	end
+
+	-- Só reposiciona na zona quando estiver realmente ocioso entre pescas
+	if IsSmartFarmActive() and root and not IsFishing() and not CastInProgress and (os.clock() - LastCatchTime) >= REEL_CONFIG.PostCatchCooldown then
+		local zoneName = Options.SelectedFishingZone and Options.SelectedFishingZone.Value
+		local targetCF = GetZoneCFrame(zoneName)
+		if targetCF and (root.Position - targetCF.Position).Magnitude > REEL_CONFIG.AnchorMaxDrift then
+			TeleportToCFrame(targetCF, true)
+		end
+	end
+
+	if Toggles.FloorUnderFeet and Toggles.FloorUnderFeet.Value then
+		UpdateFloor(true, dt)
+	elseif FloorPart then
+		RemoveFloor()
+	end
+
+	UpdateWalkOnWater(Toggles.WalkOnWater and Toggles.WalkOnWater.Value)
+
+	if not (char and root and hum) then
+		return
+	end
+
+	if Toggles.NoClipToggle and Toggles.NoClipToggle.Value then
+		local now = os.clock()
+		if (now - lastNoClipSweep) >= 0.15 then
+			lastNoClipSweep = now
+			for _, part in ipairs(char:GetDescendants()) do
+				if part:IsA("BasePart") and part.CanCollide then
+					part.CanCollide = false
+				end
+			end
+		end
+	end
+
+	if Toggles.JumpPowerToggle and Toggles.JumpPowerToggle.Value then
+		local jpVal = (Options.JumpPowerValue and Options.JumpPowerValue.Value) or 65
+		pcall(function()
+			hum.UseJumpPower = true
+			hum.JumpPower = jpVal
+		end)
+	end
+
+	if Toggles.TPWalkToggle and Toggles.TPWalkToggle.Value and hum.MoveDirection.Magnitude > 0.05 then
+		local tpSpeed = (Options.TPWalkSpeed and Options.TPWalkSpeed.Value) or 35
+		local step = hum.MoveDirection.Unit * (tpSpeed * 0.035) * math.clamp(dt * 60, 0.5, 2)
+		pcall(function()
+			root.CFrame = root.CFrame + step
+		end)
+	end
+
+	if Toggles.CFlyToggle and Toggles.CFlyToggle.Value and cam then
+		local cSpeed = (Options.CFlySpeed and Options.CFlySpeed.Value) or 50
+		local moveVec = Vector3.zero
+		if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveVec += cam.CFrame.LookVector end
+		if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveVec -= cam.CFrame.LookVector end
+		if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveVec += cam.CFrame.RightVector end
+		if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveVec -= cam.CFrame.RightVector end
+		if UserInputService:IsKeyDown(Enum.KeyCode.Space) then moveVec += Vector3.new(0, 1, 0) end
+		if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then moveVec -= Vector3.new(0, 1, 0) end
+
+		pcall(function()
+			root.AssemblyLinearVelocity = Vector3.zero
+			if moveVec.Magnitude > 0.01 then
+				root.CFrame = root.CFrame + (moveVec.Unit * cSpeed * dt)
+			end
+		end)
+	end
+end)
+
+UserInputService.JumpRequest:Connect(function()
+	if Toggles.InfJump and Toggles.InfJump.Value then
+		local char = LocalPlayer.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if hum then
+			pcall(function()
+				hum:ChangeState(Enum.HumanoidStateType.Jumping)
+			end)
+		end
+	end
+end)
+
+task.spawn(function()
+	while task.wait(3) do
+		if Toggles.SaveConfigToggle and Toggles.SaveConfigToggle.Value then
+			SaveUIToggles()
+		end
+	end
+end)
+
+task.spawn(function()
+	while task.wait(0.6) do
+		local needEquip = (Toggles.AutoEquipRod and Toggles.AutoEquipRod.Value) or IsSmartFarmActive()
+		if needEquip and not IsFishing() and not CastInProgress then
+			local char = LocalPlayer.Character
+			if not (char and IsRodTool(char:FindFirstChildOfClass("Tool"))) then
+				EquipFishingRodIfNeeded()
+			end
+		end
+	end
+end)
+
+-- Watchdog: se a vara ficar travada pescando sem reel/shake por muito tempo, reseta automaticamente
+task.spawn(function()
+	while task.wait(1) do
+		local farmActive = (Toggles.AutoCast and Toggles.AutoCast.Value) or IsSmartFarmActive()
+		if farmActive and IsFishing() then
+			if FishingSince == 0 then
+				FishingSince = os.clock()
+			elseif GetActiveReel() ~= nil or GetActiveSafezone() ~= nil then
+				FishingSince = os.clock()
+			elseif (os.clock() - FishingSince) >= REEL_CONFIG.StuckRodTimeout then
+				ResetRodState()
+			end
+		else
+			FishingSince = 0
+		end
+	end
+end)
+
+local AutoExecSaved = false
+task.spawn(function()
+	while task.wait(0.5) do
+		if Toggles.AutoExecuteSynex and Toggles.AutoExecuteSynex.Value and not AutoExecSaved then
+			local wrote = false
+			if type(writefile) == "function" then
+				local loaderCode = [[
+if not game:IsLoaded() then game.Loaded:Wait() end
+print("Synex Hub Auto Execute active")
+]]
+				local ok = pcall(function()
+					if isfolder and not isfolder("autoexec") then
+						makefolder("autoexec")
+					end
+					writefile("autoexec/SynexHub.lua", loaderCode)
+				end)
+				wrote = ok
+			end
+			if type(queue_on_teleport) == "function" then
+				pcall(function()
+					queue_on_teleport([[
+if not game:IsLoaded() then game.Loaded:Wait() end
+print("Synex Hub Auto Execute active")
+]])
+				end)
+				wrote = true
+			end
+			AutoExecSaved = true
+			Library:Notify(wrote and "Auto Execute enabled!" or "Executor does not support file writing.", 3)
+		elseif Toggles.AutoExecuteSynex and not Toggles.AutoExecuteSynex.Value then
+			AutoExecSaved = false
+		end
+	end
+end)
+
+LocalPlayer.Idled:Connect(function()
+	if Toggles.AntiAFK and Toggles.AntiAFK.Value then
+		pcall(function()
+			VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.RightBracket, false, game)
+			task.wait(0.05)
+			VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.RightBracket, false, game)
+		end)
+	end
+end)
+
+-- Auto Cast loop
+task.spawn(function()
+	while task.wait(0.25) do
+		local castEnabled = (Toggles.AutoCast and Toggles.AutoCast.Value) or IsSmartFarmActive()
+		if castEnabled and not CastInProgress and not IsFishing() and (os.clock() - LastCatchTime) >= REEL_CONFIG.PostCatchCooldown then
+			if IsSmartFarmActive() then
+				EquipFishingRodIfNeeded()
+			end
+			TryCastRodOnce()
+		end
+	end
+end)
+
+-- Auto Shake loop
+local LastClick = 0
+local NextDelay = 0.14
+
+task.spawn(function()
+	while task.wait(0.05) do
+		local shakeEnabled = (Toggles.AutoShake and Toggles.AutoShake.Value) or IsSmartFarmActive()
+		if shakeEnabled and not IsCursorOverAnyHubUI() then
+			local now = os.clock()
+			if (now - LastClick) >= NextDelay then
+				if TryShakeOnce() then
+					LastClick = now
+					NextDelay = 0.14 + (math.random(1, 5) / 100)
+				end
+			end
+		end
+	end
+end)
+
+-- Instant Reel loop (suporta ScreenGui reutilizada pelo jogo)
+task.spawn(function()
+	while task.wait(0.04) do
+		local smartActive = IsSmartFarmActive()
+		local reelEnabled = (Toggles.InstantReel and Toggles.InstantReel.Value) or smartActive
+		local reelGui = GetActiveReel()
+
+		if not reelGui then
+			if ActiveReelScheduled then
+				ActiveReelScheduled = false
+				ReelCycleId += 1
+			end
+		elseif reelEnabled and not ActiveReelScheduled then
+			ActiveReelScheduled = true
+			ReelCycleId += 1
+			local currentCycle = ReelCycleId
+			local delaySeconds = smartActive
+				and REEL_CONFIG.SmartFarmInstantReelDelay
+				or ((Options.InstantReelDelaySlider and Options.InstantReelDelaySlider.Value) or REEL_CONFIG.InstantReelDelay)
+
+			task.delay(delaySeconds, function()
+				local stillEnabled = (Toggles.InstantReel and Toggles.InstantReel.Value) or IsSmartFarmActive()
+				if stillEnabled and ActiveReelScheduled and currentCycle == ReelCycleId and reelGui and reelGui.Parent and reelGui.Enabled then
+					FireReelFinishOnce(reelGui)
+				end
+			end)
+		end
+	end
+end)
+
+-- Auto Follow Bar loop
+task.spawn(function()
+	local lastError = nil
+	local lastTime = os.clock()
+	local lastPulse = 0
+
+	while task.wait(0.04) do
+		local now = os.clock()
+		local dt = math.max(now - lastTime, 0.005)
+		lastTime = now
+
+		local reelGui = GetActiveReel()
+
+		if Toggles.AutoFollowBar and Toggles.AutoFollowBar.Value and reelGui and not IsCursorOverAnyHubUI() then
+			local whiteBar = FindByPartialName(reelGui, REEL_CONFIG.WhiteBarName)
+			local fishBar = FindByPartialName(reelGui, REEL_CONFIG.FishBarName)
+
+			if whiteBar and fishBar then
+				local whiteCenter = whiteBar.AbsolutePosition.X + (whiteBar.AbsoluteSize.X * 0.5)
+				local fishCenter = fishBar.AbsolutePosition.X + (fishBar.AbsoluteSize.X * 0.5)
+				local err = fishCenter - whiteCenter
+
+				local velError = 0
+				if lastError ~= nil then
+					velError = (err - lastError) / dt
+				end
+				lastError = err
+
+				local predictedError = err + (velError * REEL_CONFIG.VelocityGain)
+				local clickX = whiteBar.AbsolutePosition.X + (whiteBar.AbsoluteSize.X * 0.5)
+				local clickY = whiteBar.AbsolutePosition.Y + (whiteBar.AbsoluteSize.Y * 0.5)
+
+				if math.abs(err) <= REEL_CONFIG.ErrorMargin then
+					SetLeftMouse(false, clickX, clickY)
+				elseif predictedError > REEL_CONFIG.ErrorMargin and (now - lastPulse) >= REEL_CONFIG.PulseInterval then
+					lastPulse = now
+					SetLeftMouse(true, clickX, clickY)
+					task.delay(REEL_CONFIG.PulseDuration, function()
+						if MouseHeld then
+							SetLeftMouse(false, clickX, clickY)
+						end
+					end)
+				else
+					SetLeftMouse(false, clickX, clickY)
+				end
+			else
+				lastError = nil
+				SetLeftMouse(false, 0, 0)
+			end
+		else
+			lastError = nil
+			if MouseHeld then
+				SetLeftMouse(false, 0, 0)
+			end
+		end
+	end
+end)
+
+-- Auto Sell loop (apenas quando estiver ocioso entre pescas)
+task.spawn(function()
+	local lastSell = 0
+	while task.wait(1) do
+		if Toggles.AutoSell and Toggles.AutoSell.Value then
+			local now = os.clock()
+			if (now - lastSell) >= REEL_CONFIG.AutoSellInterval and not IsFishing() and not CastInProgress and (now - LastCatchTime) >= REEL_CONFIG.PostCatchCooldown then
+				lastSell = now
+				SellAllItems()
+			end
+		end
+	end
+end)
+
+ThemeManager:SetLibrary(Library)
+SaveManager:SetLibrary(Library)
+
+SaveManager:IgnoreThemeSettings()
+SaveManager:SetIgnoreIndexes({ "MenuKeybind" })
+
+ThemeManager:SetFolder("SynexHub")
+SaveManager:SetFolder("SynexHub/configs")
+
+SaveManager:BuildConfigSection(Tabs.Settings)
+ThemeManager:ApplyToTab(Tabs.Settings)
+
+local MenuGroup = Tabs.Settings:AddLeftGroupbox("")
+MenuGroup:AddLabel("Menu Keybind"):AddKeyPicker("MenuKeybind", {
+	Default = "RightShift",
+	NoUI = true,
+	Text = "Menu keybind"
+})
+
+Library.ToggleKeybind = Options.MenuKeybind
+
+MakeFramelessUI()
+Library:Notify("Synex Hub loaded!", 3)
