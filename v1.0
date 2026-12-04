@@ -91,7 +91,7 @@ local CustomZoneSpots = {}
 
 local Window = Library:CreateWindow({
 	Title = "Synex Hub",
-	Footer = "Fishing + Instant Reel + Smart Farm",
+	Footer = "by tyfezer and datekou2",
 	NotifySide = "Right",
 	ShowCustomCursor = false,
 })
